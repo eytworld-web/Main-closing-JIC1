@@ -145,5 +145,85 @@ def export_summary_excel(results, ai_report_text):
             writer, sheet_name="5_AI_Agent_Report", index=False
         )
 
+    # أضف هذا الجزء داخل القاموس results في analyze_jic1_workbook:
+# "consumption_drops": pd.DataFrame(),
+# "sudden_zeros": pd.DataFrame(),
+
+# 4. تحليل التنازل غير المبرر (>30%) والصفر المفاجئ بعد استهلاك من ورقة MonthConsumptionsAve
+cons_df = safe_read_sheet(uploaded_file, "MonthConsumptionsAve")
+if cons_df is not None and len(cons_df.columns) >= 15:
+  # تحديد أعمدة التعريف والأعمدة الشهرية الرقمية
+  id_cols = [
+      "Land No",
+      "Meter Size",
+      "CR Customer Name",
+      "Phase",
+      "Connection No",
+  ]
+  available_ids = [c for c in id_cols if c in cons_df.columns]
+  month_cols = [
+      c
+      for c in cons_df.columns[12:]
+      if not str(c).startswith("Unnamed")
+      and cons_df[c].apply(lambda x: pd.notna(x)).sum() > 10
+  ]
+
+  if len(month_cols) >= 4:
+    # تحويل الأعمدة الشهرية لأرقام
+    for c in month_cols:
+      cons_df[c] = pd.to_numeric(cons_df[c], errors="coerce")
+
+    latest_col = month_cols[-1]  # آخر شهر مسجل
+    prev_3_cols = month_cols[-4:-1]  # آخر 3 شهور سابقة كمرجع طبيعي
+
+    # حساب متوسط آخر 3 شهور سابقة
+    cons_df["Prev_3M_Avg"] = cons_df[prev_3_cols].mean(axis=1)
+    cons_df["Latest_Consumption"] = cons_df[latest_col].fillna(0)
+
+    # حساب نسبة التغيير عن متوسط الـ 3 شهور
+    cons_df["Drop_Percent"] = np.where(
+        cons_df["Prev_3M_Avg"] > 0,
+        (
+            (cons_df["Latest_Consumption"] - cons_df["Prev_3M_Avg"])
+            / cons_df["Prev_3M_Avg"]
+        )
+        * 100,
+        0,
+    )
+
+    # الشرط 1: صفر مفاجئ بعد استهلاك (المتوسط السابق > 1 م³ وآخر شهر = 0)
+    sudden_zero_mask = (cons_df["Prev_3M_Avg"] > 1) & (
+        cons_df["Latest_Consumption"] == 0
+    )
+    sudden_zeros = cons_df.loc[
+        sudden_zero_mask,
+        available_ids + ["Prev_3M_Avg", "Latest_Consumption", "Drop_Percent"],
+    ].copy()
+    sudden_zeros["Reference_Month"] = latest_col
+    sudden_zeros["Diagnosis"] = "صفر مفاجئ بعد استهلاك (احتمال توقف عداد أو إغلاق)"
+    sudden_zeros = sudden_zeros.sort_values(by="Prev_3M_Avg", ascending=False)
+    results["sudden_zeros"] = sudden_zeros
+
+    # الشرط 2: تنازل/انخفاض غير مبرر أكثر من 30% (أي استهلاك أقل من 70% من المتوسط، وليس صفراً)
+    drop_mask = (
+        (cons_df["Prev_3M_Avg"] > 1)
+        & (cons_df["Latest_Consumption"] > 0)
+        & (cons_df["Drop_Percent"] <= -30)
+    )
+    drops = cons_df.loc[
+        drop_mask,
+        available_ids + ["Prev_3M_Avg", "Latest_Consumption", "Drop_Percent"],
+    ].copy()
+    drops["Reference_Month"] = latest_col
+    drops["Missing_Volume_Est (m³)"] = (
+        drops["Prev_3M_Avg"] - drops["Latest_Consumption"]
+    ).round(2)
+    drops["Diagnosis"] = "انخفاض حاد > 30% (احتمال تباطؤ عداد أو تسرب داخلي أصلح)"
+    drops = drops.sort_values(by="Missing_Volume_Est (m³)", ascending=False)
+    results["consumption_drops"] = drops
+else:
+  results["warnings"].append(
+      "لم يتم العثور على ورقة 'MonthConsumptionsAve' لحساب الانخفاض المفاجئ."
+  )
     output.seek(0)
     return output
