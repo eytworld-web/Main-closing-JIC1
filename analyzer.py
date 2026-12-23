@@ -258,7 +258,7 @@ def analyze_jic1_workbook(uploaded_file, period_days=None, min_age_years=6,
         sub["Station_DMA"] = sub["Zone"].map(map_station)
         unknown = sub.loc[sub["Station_DMA"] == "أخرى / غير مصنّفة", "Zone"].astype(str).unique()
         if len(unknown):
-            warn.append(f"مناطق غير مصنّفة: {', '.join(unknown[:10])}")
+           warn.append(f"مناطق غير مصنّفة: {', '.join(str(x) for x in unknown[:10])}")
         results["dma_summary"] = (
             sub.groupby("Station_DMA", as_index=False)
             .agg(Meters_Count=("Land No", "count"),
