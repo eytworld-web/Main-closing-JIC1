@@ -117,6 +117,28 @@ def clean_serial(val):
     return s
 
 
+def classify_amr_alarm(alarm_text):
+    """تصنيف إنذارات نظام AMR وتحديد توصية المصنّع والأولوية."""
+    t = str(alarm_text).strip().lower()
+    if not t or t in {"0", "0.0", "nan"}:
+        return "لا يوجد إنذار نظام", "منخفضة"
+    if any(k in t for k in ["main hardware", "hardware", "hw alarm", "internal error", "fatal"]):
+        return "تغيير العداد فوراً (عطل عتاد داخلي - توصية المصنّع)", "عالية جداً - تغيير"
+    if any(k in t for k in ["battery", "batt", "low bat"]):
+        return "جدولة استبدال العداد (ضعف البطارية)", "عالية - تغيير"
+    if any(k in t for k in ["reverse", "backflow"]):
+        return "فحص صمام عدم الرجوع واتجاه تركيب العداد", "عالية"
+    if any(k in t for k in ["tamper", "magnet", "fraud"]):
+        return "فحص ميداني فوري (اشتباه تلاعب/تداخل مغناطيسي)", "عالية جداً"
+    if any(k in t for k in ["no usage", "not counting", "stuck", "zero"]):
+        return "فحص موقعي للتأكد من توقف العداد أو إغلاق المنشأة", "متوسطة"
+    if any(k in t for k in ["leak", "burst", "continuous"]):
+        return "إشعار العميل وفحص احتمال تسرب داخلي أو بالوصلة", "متوسطة"
+    if any(k in t for k in ["empty pipe", "dry"]):
+        return "فحص ضغط الشبكة أو وجود هواء/إغلاق محبس", "متوسطة"
+    return "مراجعة فنية للإنذار حسب دليل المصنّع", "متوسطة"
+
+
 def analyze_jic1_workbook(uploaded_file, period_days=None, min_age_years=6,
                           current_year=None):
     """
@@ -391,7 +413,7 @@ def analyze_jic1_workbook(uploaded_file, period_days=None, min_age_years=6,
             drops["Diagnosis"] = "انخفاض 30% فأكثر (تباطؤ عداد أو تغير استخدام): يحتاج فحص"
             results["consumption_drops"] = drops.sort_values("Missing_Volume_Est (m³)", ascending=False)
 
-    # 5. ورقة AMR: فصل إنذارات العداد نفسه (System_Alarm) عن ملاحظات المهندس (Engineer_Note)
+    # 5. ورقة AMR: فصل إنذارات العداد نفسه (System_Alarm) عن ملاحظات المهندس (Engineer_Note) مع توصية المصنّع
     amr_df = safe_read_sheet(book, "AMR", warn)
     if amr_df is not None:
         by_name = {str(c).lower(): c for c in amr_df.columns}
@@ -412,11 +434,26 @@ def analyze_jic1_workbook(uploaded_file, period_days=None, min_age_years=6,
                     out[by_name[col_name]] = valid[by_name[col_name]]
             out["System_Alarm"] = s_alarm.loc[valid.index]
             out["Engineer_Note"] = e_note.loc[valid.index]
+
+            classified = out["System_Alarm"].map(classify_amr_alarm)
+            out["Manufacturer_Action"] = [x[0] for x in classified]
+            out["Priority"] = [x[1] for x in classified]
+
+            priority_rank = {
+                "عالية جداً - تغيير": 1,
+                "عالية جداً": 2,
+                "عالية - تغيير": 3,
+                "عالية": 4,
+                "متوسطة": 5,
+                "منخفضة": 6,
+            }
+            out["_rank"] = out["Priority"].map(priority_rank).fillna(9)
+            out = out.sort_values("_rank").drop(columns=["_rank"])
             results["amr_alarms"] = out
         else:
             warn.append("لم يتم تحديد أعمدة إنذارات النظام أو الملاحظات في 'AMR'.")
 
-    # 6. أعمار العدادات من Replacement-MasterList (مع فلترة Source واستبعاد العدادات المستبدلة)
+    # 6. أعمار العدادات من Replacement-MasterList (مع فلترة Source وإعادة تسمية سبب تغيير القديم)
     rep_df = safe_read_sheet(book, "Replacement-MasterList", warn)
     if rep_df is not None:
         if "Year Manufactured2" not in rep_df.columns or "Current Meter #" not in rep_df.columns:
@@ -450,7 +487,10 @@ def analyze_jic1_workbook(uploaded_file, period_days=None, min_age_years=6,
                     "Year Manufactured2", "Meter_Age_Years", "Remarks"
                 ] if c in aging.columns
             ]
-            results["aging_meters"] = aging[keep].sort_values("Meter_Age_Years", ascending=False)
+            out_aging = aging[keep].sort_values("Meter_Age_Years", ascending=False).copy()
+            if "Remarks" in out_aging.columns:
+                out_aging = out_aging.rename(columns={"Remarks": "Previous_Replacement_Reason"})
+            results["aging_meters"] = out_aging
 
     return results
 
