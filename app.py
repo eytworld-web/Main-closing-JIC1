@@ -150,6 +150,10 @@ with tab4:
         st.dataframe(results["dma_summary"], use_container_width=True)
         st.bar_chart(results["dma_summary"].set_index("Station_DMA")["Consumption_m3"])
     st.caption("جاهز لربط قراءات خرج Station 1 و Station 3 مباشرة لحساب فاقد كل منطقة منفردة.")
+    unclassified = results.get("unclassified_meters")
+    if unclassified is not None and not unclassified.empty:
+        st.warning(f"تفاصيل العدادات غير المصنّفة ({len(unclassified)} عداد):")
+        st.dataframe(unclassified[["Land No", "Customer Name", "Zone", "Total Consumption (m³)"]], use_container_width=True)
 
 with tab5:
     if not results["top_clients"].empty:
