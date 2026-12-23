@@ -125,4 +125,14 @@ def generate_nrw_diagnosis(results: dict, api_key: str, ili_info: dict | None = 
 {chr(10).join('- ' + str(w) for w in warnings_list[:15])}
 
 المطلوب في التقرير:
-- ملخص تنفيذي سريع يقيّم وضع الفاقد (NR
+- ملخص تنفيذي سريع يقيّم وضع الفاقد (NRW) ونطاقه.
+- أهم 5 أسباب محتملة للفاقد الظاهري والحقيقي بناءً على الأرقام أعلاه.
+- خطة عمل ميدانية مرتّبة بالأولوية (الأولوية القصوى: استبدال عدادات أكواد C1 و E4 في AMR وفق كتالوج DIEHL HYDRUS، ثم فحص الصفر المفاجئ والانخفاض الحاد، ثم معالجة A9/A7/E7/A1).
+- توصيات واضحة لتحسين دقة البيانات وإغلاق الفجوة بين المحطات والعملاء.
+"""
+
+    report_text, used_model = call_gemini_with_fallback(
+        api_key=api_key,
+        prompt=prompt,
+    )
+    return f"> **النموذج المستخدم في التحليل:** `{used_model}`\n\n{report_text}"
