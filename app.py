@@ -173,19 +173,19 @@ with tab6:
     if "ai_report" not in st.session_state:
         st.session_state["ai_report"] = ""
 
- if st.button("✨ تشغيل وكيل Gemini لتشخيص الفاقد", type="primary"):
+    if st.button("✨ تشغيل وكيل Gemini لتشخيص الفاقد", type="primary"):
         with st.spinner("جاري تحليل البيانات عبر وكيل Gemini (مع إعادة المحاولة التلقائية عند الضغط)..."):
             try:
                 report_text = generate_nrw_diagnosis(
                     results=results,
-                    api_key=gemini_api_key,
+                    api_key=api_key,
                     ili_info=ili_info,
                 )
                 st.session_state["ai_report"] = report_text
                 st.success("تم توليد التقرير بنجاح!")
             except Exception as e:
                 st.error(f"حدث خطأ أثناء الاتصال بوكيل Gemini: {e}")
-            
+
     if st.session_state["ai_report"]:
         st.markdown(st.session_state["ai_report"])
 
