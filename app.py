@@ -39,8 +39,10 @@ for w in results["warnings"]:
 wb = results["water_balance"]
 ili_info = None
 if wb:
-    annual_loss_est = wb.get("Distribution / Unknown Loss (m³)", 0) * 12.0
-    ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
+   det_days = results.get("detected_period_days") or 30
+dist_loss_val = wb.get("Distribution / Unknown Loss (m³)")
+annual_loss_est = (dist_loss_val * 365.0 / det_days) if dist_loss_val is not None else None
+ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
 
     st.subheader("1. ملخص ميزان المياه")
     c1, c2, c3, c4, c5 = st.columns(5)
