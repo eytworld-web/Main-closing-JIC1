@@ -144,7 +144,7 @@ with tab3:
     else:
         st.success("لا توجد عدادات قديمة تتجاوز 6 سنوات في قائمة الاستبدال.")
 
-removed_df = results.get("removed_office_meters")
+    removed_df = results.get("removed_office_meters")
     if removed_df is not None and not removed_df.empty:
         with st.expander(f"🏢 العدادات المسحوبة / في المكتب / المستبدلة ({len(removed_df)} عداد)", expanded=False):
             st.dataframe(removed_df, use_container_width=True)
