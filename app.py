@@ -173,7 +173,7 @@ with tab6:
     if "ai_report" not in st.session_state:
         st.session_state["ai_report"] = ""
 
-   if st.button("✨ تشغيل وكيل Gemini لتشخيص الفاقد", type="primary"):
+ if st.button("✨ تشغيل وكيل Gemini لتشخيص الفاقد", type="primary"):
         with st.spinner("جاري تحليل البيانات عبر وكيل Gemini (مع إعادة المحاولة التلقائية عند الضغط)..."):
             try:
                 report_text = generate_nrw_diagnosis(
