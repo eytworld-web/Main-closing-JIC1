@@ -38,11 +38,12 @@ for w in results["warnings"]:
 
 wb = results["water_balance"]
 ili_info = None
+
 if wb:
-   det_days = results.get("detected_period_days") or 30
-dist_loss_val = wb.get("Distribution / Unknown Loss (m³)")
-annual_loss_est = (dist_loss_val * 365.0 / det_days) if dist_loss_val is not None else None
-ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
+    det_days = results.get("detected_period_days") or 30
+    dist_loss_val = wb.get("Distribution / Unknown Loss (m³)")
+    annual_loss_est = (dist_loss_val * 365.0 / det_days) if dist_loss_val is not None else None
+    ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
 
     st.subheader("1. ملخص ميزان المياه")
     c1, c2, c3, c4, c5 = st.columns(5)
@@ -51,7 +52,7 @@ ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
     c3.metric("الفاقد غير المفسّر (م³)", f"{wb['Distribution / Unknown Loss (m³)']:,.0f}")
     c4.metric("نسبة الفاقد (NRW)", f"{wb['NRW Percentage (%)']:.2f}%", delta=f"{wb['Estimated Loss Cost (SAR)']:,.0f} ريال", delta_color="inverse")
     c5.metric("مؤشر ILI", f"{ili_info['ILI']}" if ili_info else "أدخل الطول والضغط")
-
+    
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🚨 أخطاء البيانات والشذوذ",
     "📉 انخفاض >30% وصفر مفاجئ",
