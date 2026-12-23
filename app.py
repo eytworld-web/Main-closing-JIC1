@@ -24,7 +24,8 @@ with st.sidebar:
     st.header("2. مدخلات مؤشر ILI (اختياري)")
     mains_km = st.number_input("طول الشبكة (كم)", min_value=0.0, value=0.0, step=1.0)
     connections = st.number_input("عدد التوصيلات النشطة", min_value=0, value=1118, step=10)
-    avg_pressure = st.number_input("متوسط الضغط التشغيلي (متر)", min_value=0.0, value=0.0, step=1.0)
+    pressure_loc1_bar = st.number_input("متوسط الضغط - الموقع 1 (بار)", min_value=0.0, value=0.0, step=0.1, format="%.2f")
+    pressure_loc2_bar = st.number_input("متوسط الضغط - الموقع 2 (بار)", min_value=0.0, value=0.0, step=0.1, format="%.2f")
 
 if uploaded_file is None:
     st.info("👈 ابدأ برفع ملف الإكسل من القائمة الجانبية.")
@@ -38,21 +39,49 @@ for w in results["warnings"]:
 
 wb = results["water_balance"]
 ili_info = None
-
 if wb:
     det_days = results.get("detected_period_days") or 30
     dist_loss_val = wb.get("Distribution / Unknown Loss (m³)")
     annual_loss_est = (dist_loss_val * 365.0 / det_days) if dist_loss_val is not None else None
-    ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure)
+
+    # حساب متوسط الضغط بالبار ثم تحويله إلى متر (1 bar ≈ 10.197 m)
+    active_pressures = [p for p in [pressure_loc1_bar, pressure_loc2_bar] if p > 0]
+    avg_pressure_bar = sum(active_pressures) / len(active_pressures) if active_pressures else 0.0
+    avg_pressure_m = avg_pressure_bar * 10.197
+
+    ili_info = calculate_ili(annual_loss_est, mains_km, connections, avg_pressure_m)
+    if ili_info:
+        ili_info["Location 1 Pressure (bar)"] = round(pressure_loc1_bar, 2)
+        ili_info["Location 2 Pressure (bar)"] = round(pressure_loc2_bar, 2)
+        ili_info["Avg Pressure (bar)"] = round(avg_pressure_bar, 2)
+        ili_info["Avg Pressure (m)"] = round(avg_pressure_m, 2)
 
     st.subheader("1. ملخص ميزان المياه")
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("إجمالي الوارد (م³)", f"{wb['Total Inflow (m³)']:,.0f}")
-    c2.metric("إجمالي المضخوخ (م³)", f"{wb['Total Pumped Water (m³)']:,.0f}")
-    c3.metric("الفاقد غير المفسّر (م³)", f"{wb['Distribution / Unknown Loss (m³)']:,.0f}")
-    c4.metric("نسبة الفاقد (NRW)", f"{wb['NRW Percentage (%)']:.2f}%", delta=f"{wb['Estimated Loss Cost (SAR)']:,.0f} ريال", delta_color="inverse")
-    c5.metric("مؤشر ILI", f"{ili_info['ILI']}" if ili_info else "أدخل الطول والضغط")
-    
+    c1.metric(
+        "إجمالي الوارد (م³)",
+        f"{wb['Total Inflow (m³)']:,.0f}" if wb.get("Total Inflow (m³)") is not None else "غير متاح",
+    )
+    c2.metric(
+        "إجمالي المضخوخ (م³)",
+        f"{wb['Total Pumped Water (m³)']:,.0f}" if wb.get("Total Pumped Water (m³)") is not None else "غير متاح",
+    )
+    c3.metric(
+        "الفاقد غير المفسّر (م³)",
+        f"{dist_loss_val:,.0f}" if dist_loss_val is not None else "غير متاح",
+    )
+    c4.metric(
+        "نسبة الفاقد (NRW)",
+        f"{wb['NRW Percentage (%)']:.2f}%" if wb.get("NRW Percentage (%)") is not None else "غير متاح",
+        delta=f"{wb['Estimated Loss Cost (SAR)']:,.0f} ريال" if wb.get("Estimated Loss Cost (SAR)") is not None else None,
+        delta_color="inverse",
+    )
+    c5.metric(
+        "مؤشر ILI",
+        f"{ili_info['ILI']}" if ili_info else "أدخل الطول والضغط",
+        delta=f"{avg_pressure_bar:.2f} bar" if avg_pressure_bar > 0 else None,
+    )
+
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🚨 أخطاء البيانات والشذوذ",
     "📉 انخفاض >30% وصفر مفاجئ",
@@ -68,6 +97,16 @@ with tab1:
         st.dataframe(results["outliers"], use_container_width=True)
     else:
         st.success("لم يتم رصد أي قفزات شاذة متطرفة في ورقة التدفق اليومي.")
+
+    miss = results.get("missing_readings")
+    if miss is not None and not miss.empty:
+        st.warning(f"تم رصد **{len(miss)}** عداداً بقراءة فارغة (ليست صفراً):")
+        st.dataframe(miss, use_container_width=True)
+
+    neg = results.get("negative_consumption")
+    if neg is not None and not neg.empty:
+        st.error(f"تم رصد **{len(neg)}** عداداً بقيمة استهلاك سالبة:")
+        st.dataframe(neg, use_container_width=True)
 
 with tab2:
     st.subheader("1️⃣ صفر مفاجئ بعد استهلاك")
@@ -133,9 +172,13 @@ with tab6:
         st.markdown(st.session_state["ai_report"])
 
 st.divider()
-excel_bytes = export_summary_excel(results, st.session_state.get("ai_report", "لم يتم تشغيل التقرير بعد."), ili_info=ili_info)
+excel_bytes = export_summary_excel(
+    results,
+    st.session_state.get("ai_report", "لم يتم تشغيل التقرير بعد."),
+    ili_info=ili_info,
+)
 st.download_button(
-    label="📥 تحميل تقرير الإكسل النظيف (9 أوراق شاملة)",
+    label="📥 تحميل تقرير الإكسل النظيف (ملخص شامل)",
     data=excel_bytes,
     file_name="JIC1_NRW_Summary_Report.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
